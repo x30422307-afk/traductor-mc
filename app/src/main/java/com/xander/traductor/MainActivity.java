@@ -9,6 +9,7 @@ import android.widget.*;
 public class MainActivity extends Activity {
     static boolean visible;
     TextView texto;
+    EditText clave;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -30,6 +31,12 @@ public class MainActivity extends Activity {
         caja.addView(empezar);
         caja.addView(parar);
         caja.addView(scroll);
+        clave = new EditText(this);
+        clave.setHint("Clave de Groq");
+        clave.setSingleLine();
+        clave.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        clave.setText(getSharedPreferences("p", 0).getString("clave", ""));
+        caja.addView(clave, 0);
         setContentView(caja);
     }
 
@@ -50,5 +57,6 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         visible = false;
+        getSharedPreferences("p", 0).edit().putString("clave", clave.getText().toString().trim()).apply();
     }
 }

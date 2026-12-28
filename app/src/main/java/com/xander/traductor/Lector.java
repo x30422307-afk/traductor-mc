@@ -21,6 +21,7 @@ public class Lector extends Service {
     final Handler h = new Handler(Looper.getMainLooper());
     final Map<String, Long> vistos = new HashMap<>();
     TextRecognizer ocr;
+    Voz voz;
     MediaProjection proyeccion;
     VirtualDisplay pantalla;
     ImageReader lector;
@@ -44,6 +45,7 @@ public class Lector extends Service {
             public void onStop() { stopSelf(); }
         }, h);
         ocr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        voz = new Voz(this, h);
         ajustar();
         h.postDelayed(this::leer, 1000);
         return START_NOT_STICKY;
@@ -120,6 +122,8 @@ public class Lector extends Service {
     void guardar(StringBuilder sb) {
         if (sb == null || sb.length() == 0) return;
         String m = sb.toString(), clave = m.toLowerCase();
+        if (clave.contains("se ha unido") || clave.contains("ha salido")
+            || clave.contains("joined the game") || clave.contains("left the game")) return;
         long ahora = System.currentTimeMillis();
         vistos.values().removeIf(v -> ahora - v > 15000);
         for (String k : vistos.keySet())
@@ -128,7 +132,7 @@ public class Lector extends Service {
                 return;
             }
         vistos.put(clave, ahora);
-        mensajes += "• " + m + "\n";
+        voz.decir(m);
     }
 
     static int distancia(String a, String b) {
@@ -150,6 +154,7 @@ public class Lector extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        if (voz != null) voz.cerrar();
         if (pantalla != null) pantalla.release();
         if (proyeccion != null) {
             MediaProjection p = proyeccion;
