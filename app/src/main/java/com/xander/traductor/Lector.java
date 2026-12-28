@@ -105,7 +105,9 @@ public class Lector extends Service {
             int n = AMIGO.length();
             if (limpio.length() > n && distancia(limpio.substring(0, n).toLowerCase(), AMIGO) <= 3) {
                 guardar(msg);
-                msg = new StringBuilder(limpio.substring(n).replaceFirst("^[>»)\\]: ]+", ""));
+                String resto = limpio.substring(n);
+                msg = resto.matches("(?s).{0,3}?[>»›)\\]}].*")
+                    ? new StringBuilder(resto.replaceFirst("^.{0,3}?[>»›)\\]}][: ]*", "")) : null;
                 abajo = r.bottom;
             } else if (msg != null && !s.startsWith("<") && !s.contains(">") && r.top - abajo < r.height()) {
                 msg.append(' ').append(s);

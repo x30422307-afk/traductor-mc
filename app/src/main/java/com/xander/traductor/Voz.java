@@ -14,11 +14,6 @@ import org.json.*;
 
 class Voz {
     static final String TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
-    // Dirección nueva de Microsoft y, de respaldo, la anterior
-    static final String[] URLS = {
-        "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1?Ocp-Apim-Subscription-Key=",
-        "wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken="
-    };
     final Context c;
     final Handler h;
     final OkHttpClient http = new OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build();
@@ -62,7 +57,7 @@ class Voz {
             .put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content",
                     "Traduce al español latino este mensaje del chat de Minecraft. Viene de leer la pantalla: "
-                    + "corrige letras mal leídas (ej. pup = pvp). Responde solo con la traducción."))
+                    + "corrige letras mal leídas (ej. pup = pvp). No cambies nombres de juegos ni de jugadores. Responde solo con la traducción."))
                 .put(new JSONObject().put("role", "user").put("content", en)));
         Request r = new Request.Builder()
             .url("https://api.groq.com/openai/v1/chat/completions")
@@ -77,31 +72,35 @@ class Voz {
     }
 
     byte[] dalia(String texto) throws Exception {
-        Exception ultimo = null;
-        for (String url : URLS) {
+        String errores = "";
+        for (int modo = 0; modo < 3; modo++) {
             try {
-                return pedir(url, texto);
+                return pedir(modo, texto);
             } catch (Exception e) {
-                ultimo = e;
+                errores += " [" + modo + "] " + e.getMessage();
             }
         }
-        throw ultimo;
+        throw new IOException(errores);
     }
 
-    byte[] pedir(String url, String texto) throws Exception {
+    byte[] pedir(int modo, String texto) throws Exception {
         long t = System.currentTimeMillis() / 1000 + 11644473600L;
         t = (t - t % 300) * 10000000L;
         StringBuilder gec = new StringBuilder();
         for (byte b : MessageDigest.getInstance("SHA-256").digest((t + TOKEN).getBytes("UTF-8")))
             gec.append(String.format("%02X", b));
-        Request r = new Request.Builder()
-            .url(url + TOKEN + "&ConnectionId=" + id() + "&Sec-MS-GEC=" + gec
-                + "&Sec-MS-GEC-Version=1-143.0.3650.75")
-            .header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+        String clave = "Ocp-Apim-Subscription-Key=" + TOKEN + "&";
+        String extra = modo == 0 ? clave : modo == 1 ? "" : "TrustedClientToken=" + TOKEN + "&" + clave;
+        Request.Builder pedido = new Request.Builder()
+            .url("wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1?" + extra
+                + "ConnectionId=" + id() + "&Sec-MS-GEC=" + gec + "&Sec-MS-GEC-Version=1-143.0.3650.75")
+            .header("Ocp-Apim-Subscription-Key", TOKEN)
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0")
-            .header("Cookie", "muid=" + id().toUpperCase() + ";")
-            .build();
+                + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0");
+        if (modo > 0)
+            pedido.header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+                .header("Cookie", "muid=" + id().toUpperCase() + ";");
+        Request r = pedido.build();
         String config = "Content-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n"
             + "{\"context\":{\"synthesis\":{\"audio\":{\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}";
         String limpio = texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
