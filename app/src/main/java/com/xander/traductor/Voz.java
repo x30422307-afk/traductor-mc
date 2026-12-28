@@ -73,7 +73,7 @@ class Voz {
 
     byte[] dalia(String texto) throws Exception {
         String errores = "";
-        for (int modo = 0; modo < 3; modo++) {
+        for (int modo : new int[]{0, 0, 1, 2}) {
             try {
                 return pedir(modo, texto);
             } catch (Exception e) {
@@ -94,10 +94,10 @@ class Voz {
         Request.Builder pedido = new Request.Builder()
             .url("wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1?" + extra
                 + "ConnectionId=" + id() + "&Sec-MS-GEC=" + gec + "&Sec-MS-GEC-Version=1-143.0.3650.75")
-            .header("Ocp-Apim-Subscription-Key", TOKEN)
             .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                 + "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0");
-        if (modo > 0)
+        if (modo == 1) pedido.header("Ocp-Apim-Subscription-Key", TOKEN);
+        if (modo != 1)
             pedido.header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
                 .header("Cookie", "muid=" + id().toUpperCase() + ";");
         Request r = pedido.build();
