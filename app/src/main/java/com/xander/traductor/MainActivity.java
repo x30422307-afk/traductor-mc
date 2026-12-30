@@ -10,6 +10,7 @@ public class MainActivity extends Activity {
     static boolean visible;
     TextView texto;
     EditText clave;
+    EditText yo;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -37,6 +38,11 @@ public class MainActivity extends Activity {
         clave.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         clave.setText(getSharedPreferences("p", 0).getString("clave", ""));
         caja.addView(clave, 0);
+        yo = new EditText(this);
+        yo.setHint("Mi nombre en Minecraft");
+        yo.setSingleLine();
+        yo.setText(getSharedPreferences("p", 0).getString("yo", ""));
+        caja.addView(yo, 1);
         setContentView(caja);
     }
 
@@ -57,6 +63,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         visible = false;
+        getSharedPreferences("p", 0).edit().putString("yo", yo.getText().toString().trim()).apply();
         getSharedPreferences("p", 0).edit().putString("clave", clave.getText().toString().trim()).apply();
     }
 }

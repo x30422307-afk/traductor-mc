@@ -15,7 +15,8 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.util.*;
 
 public class Lector extends Service {
-    static final String AMIGO = "waitedsign2211";
+    static final java.util.regex.Pattern CHAT = java.util.regex.Pattern.compile(
+        "^[^A-Za-z0-9]*([A-Za-z0-9_][A-Za-z0-9_ ]{1,19}?) ?[>»›)\\]}][: ]*(.*)$");
     static String mensajes = "", crudo = "";
 
     final Handler h = new Handler(Looper.getMainLooper());
@@ -101,13 +102,10 @@ public class Lector extends Service {
         for (Text.Line l : lineas) {
             Rect r = l.getBoundingBox();
             String s = l.getText().trim();
-            String limpio = s.replaceFirst("^[^A-Za-z0-9]+", "");
-            int n = AMIGO.length();
-            if (limpio.length() > n && distancia(limpio.substring(0, n).toLowerCase(), AMIGO) <= 3) {
+            java.util.regex.Matcher c = CHAT.matcher(s);
+            if (c.matches()) {
                 guardar(msg);
-                String resto = limpio.substring(n);
-                msg = resto.matches("(?s).{0,3}?[>»›)\\]}].*")
-                    ? new StringBuilder(resto.replaceFirst("^.{0,3}?[>»›)\\]}][: ]*", "")) : null;
+                msg = new StringBuilder(c.group(1).trim() + "\u0001" + c.group(2));
                 abajo = r.bottom;
             } else if (msg != null && !s.startsWith("<") && !s.contains(">") && r.top - abajo < r.height()) {
                 msg.append(' ').append(s);
@@ -123,18 +121,24 @@ public class Lector extends Service {
     // Cada mensaje se anota una sola vez mientras siga en pantalla
     void guardar(StringBuilder sb) {
         if (sb == null || sb.length() == 0) return;
-        String m = sb.toString(), clave = m.toLowerCase();
+        String[] partes = sb.toString().split("\u0001", 2);
+        if (partes.length < 2 || partes[1].trim().isEmpty()) return;
+        String quien = partes[0], m = partes[1].trim(), clave = m.toLowerCase();
+        String yo = getSharedPreferences("p", 0).getString("yo", "").toLowerCase();
+        if (!yo.isEmpty() && distancia(quien.toLowerCase(), yo) <= Math.max(2, yo.length() / 4)) return;
+        clave = quien.toLowerCase() + "\u0001" + clave;
         if (clave.contains("se ha unido") || clave.contains("ha salido")
             || clave.contains("joined the game") || clave.contains("left the game")) return;
         long ahora = System.currentTimeMillis();
         vistos.values().removeIf(v -> ahora - v > 15000);
         for (String k : vistos.keySet())
-            if (distancia(k, clave) <= Math.max(2, k.length() / 6)) {
+            if (k.split("\u0001")[0].equals(clave.split("\u0001")[0])
+                    && distancia(k, clave) <= (m.length() < 4 ? 0 : Math.max(1, m.length() / 6))) {
                 vistos.put(k, ahora);
                 return;
             }
         vistos.put(clave, ahora);
-        voz.decir(m);
+        voz.decir(quien, m);
     }
 
     static int distancia(String a, String b) {

@@ -26,22 +26,26 @@ class Voz {
         respaldo = new TextToSpeech(c, s -> {});
     }
 
-    void decir(String en) {
+    void decir(String quien, String en) {
         cola.execute(() -> {
             String es;
             try {
                 es = traducir(en);
             } catch (Exception e) {
-                anotar("• " + en + "\n  ERROR Groq: " + e.getMessage());
+                anotar("• " + quien + ": " + en + "\n  ERROR Groq: " + e.getMessage());
                 return;
             }
-            anotar("• " + en + "\n  → " + es);
+            if (es.replaceAll("[^A-Za-z]", "").equalsIgnoreCase("NADA")) return;
+            anotar("• " + quien + ": " + en + "\n  → " + es);
+            String nombre = quien.replaceAll("[0-9_]+", " ").trim();
+            es = (nombre.isEmpty() ? quien : nombre) + " dice: " + es;
+            final String frase = es;
             try {
-                reproducir(dalia(es));
+                reproducir(dalia(frase));
             } catch (Exception e) {
                 anotar("  ERROR Dalia: " + e.getMessage());
                 respaldo.setLanguage(new Locale("es", "MX"));
-                respaldo.speak(es, TextToSpeech.QUEUE_ADD, null, "r");
+                respaldo.speak(frase, TextToSpeech.QUEUE_ADD, null, "r");
             }
         });
     }
@@ -57,7 +61,7 @@ class Voz {
             .put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content",
                     "Traduce al español latino este mensaje del chat de Minecraft. Viene de leer la pantalla: "
-                    + "corrige letras mal leídas (ej. pup = pvp). No cambies nombres de juegos ni de jugadores. Responde solo con la traducción."))
+                    + "corrige letras mal leídas (ej. pup = pvp). No cambies nombres de juegos ni de jugadores. Responde solo con la traducción, sin preguntar ni comentar. Si el mensaje no está en inglés (la jerga de juegos cuenta como inglés) o no se entiende, responde solo NADA."))
                 .put(new JSONObject().put("role", "user").put("content", en)));
         Request r = new Request.Builder()
             .url("https://api.groq.com/openai/v1/chat/completions")
