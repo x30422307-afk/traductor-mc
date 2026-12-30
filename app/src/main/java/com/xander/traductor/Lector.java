@@ -23,6 +23,8 @@ public class Lector extends Service {
     final Map<String, Long> vistos = new HashMap<>();
     TextRecognizer ocr;
     Voz voz;
+    android.widget.TextView boton;
+    boolean pausa, silencio;
     MediaProjection proyeccion;
     VirtualDisplay pantalla;
     ImageReader lector;
@@ -47,9 +49,60 @@ public class Lector extends Service {
         }, h);
         ocr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         voz = new Voz(this, h);
+        ponerBoton();
         ajustar();
         h.postDelayed(this::leer, 1000);
         return START_NOT_STICKY;
+    }
+
+    // Botón flotante: tocar = pausa, arrastrar = mover
+    void ponerBoton() {
+        android.view.WindowManager wm = getSystemService(android.view.WindowManager.class);
+        int lado = (int) (48 * getResources().getDisplayMetrics().density);
+        android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(lado, lado,
+            android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        p.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+        p.x = 300;
+        p.y = 10;
+        boton = new android.widget.TextView(this);
+        boton.setText("⏸");
+        boton.setTextSize(22);
+        boton.setTextColor(Color.WHITE);
+        boton.setGravity(android.view.Gravity.CENTER);
+        boton.setBackgroundColor(0xAA000000);
+        boton.setOnTouchListener(new android.view.View.OnTouchListener() {
+            float x0, y0;
+            int px, py;
+            boolean movido;
+
+            @Override
+            public boolean onTouch(android.view.View v, android.view.MotionEvent e) {
+                float dx = e.getRawX() - x0, dy = e.getRawY() - y0;
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    x0 = e.getRawX();
+                    y0 = e.getRawY();
+                    px = p.x;
+                    py = p.y;
+                    movido = false;
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    if (movido || Math.abs(dx) > 20 || Math.abs(dy) > 20) {
+                        movido = true;
+                        p.x = px - (int) dx;
+                        p.y = py + (int) dy;
+                        wm.updateViewLayout(v, p);
+                    }
+                } else if (e.getAction() == android.view.MotionEvent.ACTION_UP && !movido) {
+                    pausa = !pausa;
+                    boton.setText(pausa ? "▶" : "⏸");
+                    // Al volver, lo que ya está en pantalla no se lee
+                    if (pausa) voz.callar();
+                    else silencio = true;
+                }
+                return true;
+            }
+        });
+        wm.addView(boton, p);
     }
 
     // Se adapta cuando la pantalla gira a horizontal
@@ -75,7 +128,7 @@ public class Lector extends Service {
         if (proyeccion == null) return;
         ajustar();
         Image img = lector.acquireLatestImage();
-        if (img == null || MainActivity.visible) {
+        if (img == null || pausa || MainActivity.visible) {
             if (img != null) img.close();
             h.postDelayed(this::leer, 700);
             return;
@@ -92,6 +145,7 @@ public class Lector extends Service {
     }
 
     void procesar(Text t) {
+        if (pausa) return;
         List<Text.Line> lineas = new ArrayList<>();
         for (Text.TextBlock b : t.getTextBlocks()) lineas.addAll(b.getLines());
         lineas.removeIf(l -> l.getBoundingBox() == null);
@@ -116,6 +170,7 @@ public class Lector extends Service {
             }
         }
         guardar(msg);
+        silencio = false;
     }
 
     // Cada mensaje se anota una sola vez mientras siga en pantalla
@@ -138,7 +193,7 @@ public class Lector extends Service {
                 return;
             }
         vistos.put(clave, ahora);
-        voz.decir(quien, m);
+        if (!silencio) voz.decir(quien, m);
     }
 
     static int distancia(String a, String b) {
@@ -160,6 +215,8 @@ public class Lector extends Service {
     @Override
     public void onDestroy() {
         h.removeCallbacksAndMessages(null);
+        if (boton != null) getSystemService(android.view.WindowManager.class).removeView(boton);
+        boton = null;
         if (voz != null) voz.cerrar();
         if (pantalla != null) pantalla.release();
         if (proyeccion != null) {

@@ -20,8 +20,15 @@ public class MainActivity extends Activity {
         caja.setPadding(40, 80, 40, 40);
         Button empezar = new Button(this);
         empezar.setText("Empezar");
-        empezar.setOnClickListener(v -> startActivityForResult(
-            getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), 1));
+        empezar.setOnClickListener(v -> {
+            if (!android.provider.Settings.canDrawOverlays(this)) {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + getPackageName())));
+                return;
+            }
+            startActivityForResult(
+                getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(), 1);
+        });
         Button parar = new Button(this);
         parar.setText("Parar");
         parar.setOnClickListener(v -> stopService(new Intent(this, Lector.class)));

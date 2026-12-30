@@ -26,8 +26,17 @@ class Voz {
         respaldo = new TextToSpeech(c, s -> {});
     }
 
+    volatile int turno;
+
+    void callar() {
+        turno++;
+        respaldo.stop();
+    }
+
     void decir(String quien, String en) {
+        final int n = turno;
         cola.execute(() -> {
+            if (n != turno) return;
             String es;
             try {
                 es = traducir(en);
@@ -36,14 +45,18 @@ class Voz {
                 return;
             }
             if (es.replaceAll("[^A-Za-z]", "").equalsIgnoreCase("NADA")) return;
+            if (n != turno) return;
             anotar("• " + quien + ": " + en + "\n  → " + es);
             String nombre = quien.replaceAll("[0-9_]+", " ").trim();
             es = (nombre.isEmpty() ? quien : nombre) + " dice: " + es;
             final String frase = es;
             try {
-                reproducir(dalia(frase));
+                byte[] audio = dalia(frase);
+                if (n != turno) return;
+                reproducir(audio);
             } catch (Exception e) {
                 anotar("  ERROR Dalia: " + e.getMessage());
+                if (n != turno) return;
                 respaldo.setLanguage(new Locale("es", "MX"));
                 respaldo.speak(frase, TextToSpeech.QUEUE_ADD, null, "r");
             }
@@ -166,7 +179,8 @@ class Voz {
             p.setOnCompletionListener(x -> listo.countDown());
             p.prepare();
             p.start();
-            listo.await(30, TimeUnit.SECONDS);
+            int n = turno;
+            for (int i = 0; i < 300 && n == turno && !listo.await(100, TimeUnit.MILLISECONDS); i++) { }
         } finally {
             p.release();
         }
