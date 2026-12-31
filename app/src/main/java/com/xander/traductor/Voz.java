@@ -41,7 +41,7 @@ class Voz {
             try {
                 es = traducir(en);
             } catch (Exception e) {
-                anotar("• " + quien + ": " + en + "\n  ERROR Groq: " + e.getMessage());
+                anotar("• " + quien + ": " + en + "\n  ERROR al traducir: " + e.getMessage());
                 return;
             }
             if (es.replaceAll("[^A-Za-z]", "").equalsIgnoreCase("NADA")) return;
@@ -67,15 +67,35 @@ class Voz {
         h.post(() -> Lector.mensajes += s + "\n");
     }
 
+    static final String[] MODELOS = {"openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"};
+    final com.google.mlkit.nl.translate.Translator local = com.google.mlkit.nl.translate.Translation.getClient(
+        new com.google.mlkit.nl.translate.TranslatorOptions.Builder()
+            .setSourceLanguage("en").setTargetLanguage("es").build());
+    final com.google.android.gms.tasks.Task<Void> descarga = local.downloadModelIfNeeded();
+
     String traducir(String en) throws Exception {
+        String error = "";
+        for (String modelo : MODELOS) {
+            try {
+                return groq(modelo, en);
+            } catch (Exception e) {
+                error = e.getMessage();
+            }
+        }
+        anotar("  (traductor del celular, Groq: " + error + ")");
+        com.google.android.gms.tasks.Tasks.await(local.downloadModelIfNeeded(), 20, TimeUnit.SECONDS);
+        return com.google.android.gms.tasks.Tasks.await(local.translate(en), 10, TimeUnit.SECONDS);
+    }
+
+    String groq(String modelo, String en) throws Exception {
         JSONObject cuerpo = new JSONObject()
-            .put("model", "openai/gpt-oss-120b")
-            .put("reasoning_effort", "low")
+            .put("model", modelo)
             .put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content",
                     "Traduce al español latino este mensaje del chat de Minecraft. Viene de leer la pantalla: "
                     + "corrige letras mal leídas (ej. pup = pvp). No cambies nombres de juegos ni de jugadores. Responde solo con la traducción, sin preguntar ni comentar. Si el mensaje no está en inglés (la jerga de juegos cuenta como inglés) o no se entiende, responde solo NADA."))
                 .put(new JSONObject().put("role", "user").put("content", en)));
+        if (modelo.startsWith("openai/")) cuerpo.put("reasoning_effort", "low");
         Request r = new Request.Builder()
             .url("https://api.groq.com/openai/v1/chat/completions")
             .header("Authorization", "Bearer " + c.getSharedPreferences("p", 0).getString("clave", ""))
@@ -84,7 +104,7 @@ class Voz {
         try (Response res = http.newCall(r).execute()) {
             if (!res.isSuccessful()) throw new IOException("código " + res.code());
             return new JSONObject(res.body().string()).getJSONArray("choices")
-                .getJSONObject(0).getJSONObject("message").getString("content").trim();
+                .getJSONObject(0).getJSONObject("message").getString("content").replaceAll("(?s)<think>.*?</think>", "").trim();
         }
     }
 

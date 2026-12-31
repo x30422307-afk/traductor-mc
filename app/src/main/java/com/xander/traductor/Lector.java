@@ -187,8 +187,8 @@ public class Lector extends Service {
         long ahora = System.currentTimeMillis();
         vistos.values().removeIf(v -> ahora - v > 15000);
         for (String k : vistos.keySet())
-            if (k.split("\u0001")[0].equals(clave.split("\u0001")[0])
-                    && distancia(k, clave) <= (m.length() < 4 ? 0 : Math.max(1, m.length() / 6))) {
+            if (distancia(k.split("\u0001")[0], clave.split("\u0001")[0]) <= 2
+                    && distancia(k.split("\u0001", 2)[1], clave.split("\u0001", 2)[1]) <= (m.length() < 4 ? 0 : Math.max(1, m.length() / 6))) {
                 vistos.put(k, ahora);
                 return;
             }
